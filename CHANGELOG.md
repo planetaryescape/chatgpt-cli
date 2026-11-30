@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.8](https://github.com/planetaryescape/chatgpt-cli/compare/v0.2.7...v0.2.8) (2026-11-30)
+
+
+### Features
+
+* build, test and install on Linux ARM64 ([c93b2d8](https://github.com/planetaryescape/chatgpt-cli/commit/c93b2d86881b332c9e9daebe3dbc05e4f65e8284))
+* copy and open links on Linux ([af1971c](https://github.com/planetaryescape/chatgpt-cli/commit/af1971c63426559d397ae7d822b77e303777c9a9))
+* read Chrome, Firefox, Brave and Edge sessions on Linux ([9a1aa9d](https://github.com/planetaryescape/chatgpt-cli/commit/9a1aa9d5f6c1e78af4893a70caa8223cf80b9655))
+* start the daemon at login on Linux with a systemd user unit ([327f54b](https://github.com/planetaryescape/chatgpt-cli/commit/327f54bbbb6294c8a02b4a791814de89a53cfe51))
+
+
+### Bug Fixes
+
+* pin the unit's directories and instance, and reap a failed clipboard program ([b18219c](https://github.com/planetaryescape/chatgpt-cli/commit/b18219c8fe59104bdc0e726067495423813cef10))
+
 ## [0.2.7](https://github.com/planetaryescape/chatgpt-cli/compare/v0.2.6...v0.2.7) (2026-10-23)
 
 
