@@ -15,12 +15,18 @@ pub const NAME: &str = "chatgpt-cli.service";
 /// keyring Chromium's cookie key is in.
 const TARGET: &str = "graphical-session.target";
 
-/// Where the XDG directories are, as the installing shell has them, so the
-/// daemon at login opens the same index, config, browser profiles and model.
-pub const DIRECTORY_VARIABLES: [&str; 3] = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"];
+/// The XDG directories and their defaults. All go into the unit, as the
+/// installing shell has them, whatever the user manager's own say: the daemon
+/// at login opens the same index, config, browser profiles and model.
+pub const DIRECTORIES: [(&str, &str); 3] = [
+    ("XDG_CONFIG_HOME", ".config"),
+    ("XDG_DATA_HOME", ".local/share"),
+    ("XDG_CACHE_HOME", ".cache"),
+];
 
-/// Not `$XDG_CONFIG_HOME`: the user manager at login may not have the
-/// installing shell's, and it always searches `~/.config`.
+/// Not the shell's `$XDG_CONFIG_HOME`: the user manager searches the one it
+/// started with, which a shell's startup files don't set. If that isn't
+/// `~/.config`, the printed `enable` says there's no such unit.
 fn units(home: &Path) -> PathBuf {
     home.join(".config/systemd/user")
 }
@@ -38,11 +44,12 @@ pub fn enabled_link(home: &Path) -> PathBuf {
 /// once: stop it first.
 pub fn start_command() -> String {
     format!(
-        "systemctl --user daemon-reload && systemctl --user enable {NAME} && chatgpt daemon stop && systemctl --user restart {NAME}"
+        "systemctl --user daemon-reload && systemctl --user enable {NAME} && chatgpt --instance default daemon stop && systemctl --user restart {NAME}"
     )
 }
 
-pub const STOP_COMMAND: &str = "chatgpt daemon stop && systemctl --user daemon-reload";
+pub const STOP_COMMAND: &str =
+    "chatgpt --instance default daemon stop && systemctl --user daemon-reload";
 
 /// `<exe> daemon run --instance default`, again after a crash but not after a
 /// clean stop, nor when the index needs a newer chatgpt. Ten seconds apart,

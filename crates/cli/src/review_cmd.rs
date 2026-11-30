@@ -28,7 +28,7 @@ use nix::sys::termios::{self, SetArg, Termios};
 
 use crate::args::ReviewArgs;
 use crate::change_cmd::{apply, given_ids, select};
-use crate::output::{note, unexpected};
+use crate::output::{error_line, note, unexpected};
 use crate::prompt;
 use crate::reads::filter;
 
@@ -193,7 +193,7 @@ async fn triage(
             }
             "o" => {
                 if let Err(error) = chatgpt_core::desktop::open_chat(&row.id) {
-                    print(&format!("({error})\n"));
+                    error_line(&error.to_string());
                 }
             }
             key => {

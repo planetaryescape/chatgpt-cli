@@ -168,7 +168,7 @@ Settle these with the owner before changing them.
 
 ## Out of scope
 
-- Browser-session auth beyond the supported browsers. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge, with Secret Service; Safari, Dia and Arc are not made for Linux (arc.net/faq and diabrowser.com, checked 2026-11-30). Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and terminal-only login are out of scope. Linux distribution is glibc only, for x86_64 and ARM64; musl is not implemented. ARM64 is tested on a CI runner, not on a desktop.
+- Browser-session auth beyond the supported browsers. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge, with Secret Service; Safari, Dia and Arc are not made for Linux (arc.net/faq and diabrowser.com, checked 2026-11-30). Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and terminal-only login are out of scope. Linux distribution is glibc only, for x86_64 and ARM64; musl is not implemented. ARM64 is tested on a CI runner, not on a desktop. Chrome, Firefox, Brave and Edge on Linux were tested only with fixtures, not with a signed-in session; Chromium was tested live.
 - Sending messages or starting chats. Verified 2026-09-28: a send without sentinel tokens gets `403 Unusual activity has been detected from your device`, and the tokens need Turnstile and fingerprinting programs that only a real browser runs. See [The chatgpt.com web API](explanation/chatgpt-api.md#sending-messages).
 - Shared links (`/share/…`).
 - A web UI.
