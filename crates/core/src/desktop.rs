@@ -117,10 +117,14 @@ fn pipe_into(name: &str, args: &[&str], text: &str) -> std::io::Result<bool> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(text.as_bytes())?;
-    }
-    Ok(child.wait()?.success())
+    let written = match child.stdin.take() {
+        Some(mut stdin) => stdin.write_all(text.as_bytes()),
+        None => Ok(()),
+    };
+    // Reaped whether or not it took the text.
+    let status = child.wait()?;
+    written?;
+    Ok(status.success())
 }
 
 /// `Bun.spawn(["open", url])`, or `xdg-open`: open chat `id` in the browser

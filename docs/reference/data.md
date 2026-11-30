@@ -92,7 +92,7 @@ For encrypted `v11` cookies, install `secret-tool` (usually supplied by `libsecr
 
 Linux `v10` cookies use Chromium's legacy key only when their prefix is `v10`; a failed `v11` lookup never falls back to that key. Encrypted cookies in schema 24 and newer must match their host hash. Cookie databases are opened read-only, including pending WAL changes. Profiles without an unexpired session cookie do not trigger a keyring lookup.
 
-Linux support covers natively packaged browsers and Secret Service. Safari, Dia and Arc are not made for Linux. Other Linux browsers, KWallet and sandboxed browser packages (Flatpak, Snap) are not supported.
+Linux support covers natively packaged browsers and Secret Service. Only Chromium was tested with a signed-in session; Chrome, Firefox, Brave and Edge were tested with fixtures. Safari, Dia and Arc are not made for Linux. Other Linux browsers, KWallet and sandboxed browser packages (Flatpak, Snap) are not supported.
 
 ## What goes where
 

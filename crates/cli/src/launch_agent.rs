@@ -44,16 +44,18 @@ fn service_file() -> Result<PathBuf, ClientError> {
 }
 
 /// The unit, with the installing shell's PATH and XDG directories.
-fn unit(program: &Path, stderr: &Path) -> String {
-    let environment: Vec<(&str, String)> = ["PATH"]
-        .into_iter()
-        .chain(systemd_unit::DIRECTORY_VARIABLES)
-        .filter_map(|name| {
-            let value = std::env::var(name).ok().filter(|value| !value.is_empty())?;
-            Some((name, value))
-        })
-        .collect();
-    systemd_unit::unit(program, stderr, &environment)
+fn unit(program: &Path, stderr: &Path) -> Result<String, ClientError> {
+    let home = home()?;
+    let path = std::env::var("PATH").ok().map(|path| ("PATH", path));
+    let directories = systemd_unit::DIRECTORIES.map(|(name, default)| {
+        let directory = std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|directory| directory.is_absolute())
+            .unwrap_or_else(|| home.join(default));
+        (name, directory.display().to_string())
+    });
+    let environment: Vec<(&str, String)> = path.into_iter().chain(directories).collect();
+    Ok(systemd_unit::unit(program, stderr, &environment))
 }
 
 /// The agent: `<exe> daemon run --instance default`, kept alive after a
@@ -136,7 +138,7 @@ pub fn install(paths: &Paths) -> Result<ExitCode, ClientError> {
             std::env::var("PATH").ok().as_deref(),
         )?
     } else {
-        unit(&program, &paths.daemon_stderr_file())
+        unit(&program, &paths.daemon_stderr_file())?
     };
     let unchanged = std::fs::read_to_string(&file).is_ok_and(|current| current == contents);
     if !unchanged {
