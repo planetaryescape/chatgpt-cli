@@ -37,8 +37,12 @@ Every command but `configure` talks to a background daemon, and the first one st
 chatgpt daemon status      # what it's doing: last and next sync, search index, embeddings, background Jev
 chatgpt daemon logs -f     # follow its log (-n for more lines)
 chatgpt daemon stop        # stop it; the next command starts it again
-chatgpt daemon install     # start it at login (writes a LaunchAgent; prints how to load it)
+chatgpt daemon install     # start it at login (writes a LaunchAgent or systemd unit; prints how to load it)
 chatgpt daemon uninstall   # stop starting it at login
 ```
 
 A command started with `--browser` or `--profile` passes that choice to the daemon. After you upgrade `chatgpt`, the next command restarts an older daemon by itself.
+
+On Linux, `daemon install` writes `~/.config/systemd/user/chatgpt-cli.service` with your shell's `PATH` and XDG directories. Run the command it prints to enable and start the unit. From then on, systemd starts the daemon with your desktop session (`graphical-session.target`) and stops it when that session ends. The desktop must start that target, as GNOME, KDE Plasma and sessions started with uwsm do. Lingering does not start the daemon before you log in. If your keyring is locked then, the daemon's first cookie read asks you to unlock it; a read that fails is tried again at the next sync.
+
+A daemon that a command started (after an upgrade, for example) runs outside the unit until your next login. To hand it over to systemd sooner, run `chatgpt daemon stop && systemctl --user restart chatgpt-cli`.

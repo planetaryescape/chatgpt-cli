@@ -479,3 +479,50 @@ fn a_probe_that_fails_after_a_replacement_never_stops_the_replacement() {
     env.cmd().args(["daemon", "stop"]).assert().success();
     let _ = replacement.wait();
 }
+
+/// Only files: nothing is run, so the test's HOME is all it touches.
+#[cfg(target_os = "linux")]
+#[test]
+fn install_writes_a_systemd_unit_once_and_uninstall_removes_it_and_its_link() {
+    let env = Env::new();
+    let daemon = |args: &[&str]| {
+        let output = env.cmd().arg("daemon").args(args).output().unwrap();
+        (
+            output.status.success(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    let units = env.home.path().join(".config/systemd/user");
+    let unit = units.join("chatgpt-cli.service");
+
+    let (refused, why) = daemon(&["install"]);
+    assert!(!refused && why.contains("the default instance"), "{why}");
+    assert!(!unit.exists());
+
+    let (installed, said) = daemon(&["install", "--instance", "default"]);
+    assert!(installed && said.starts_with("Installed "), "{said}");
+    assert!(said.contains("systemctl --user enable chatgpt-cli.service"));
+    let text = std::fs::read_to_string(&unit).unwrap();
+    assert!(text.contains(" daemon run --instance default\n"), "{text}");
+    for name in ["PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
+        assert!(text.contains(&format!("Environment=\"{name}=")), "{text}");
+    }
+    let stderr = env
+        .home
+        .path()
+        .join("xdg-data/chatgpt-cli/logs/daemon.stderr");
+    assert_eq!(mode(&stderr), 0o600);
+
+    let (again, said) = daemon(&["install", "--instance", "default"]);
+    assert!(again && said.starts_with("Already installed: "), "{said}");
+
+    let wants = units.join("graphical-session.target.wants");
+    std::fs::create_dir_all(&wants).unwrap();
+    let link = wants.join("chatgpt-cli.service");
+    std::os::unix::fs::symlink(&unit, &link).unwrap();
+    let (removed, said) = daemon(&["uninstall", "--instance", "default"]);
+    assert!(removed && said.starts_with("Removed "), "{said}");
+    assert!(!unit.exists() && link.symlink_metadata().is_err());
+    let (_, said) = daemon(&["uninstall", "--instance", "default"]);
+    assert!(said.starts_with("Not installed"), "{said}");
+}

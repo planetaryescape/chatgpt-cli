@@ -23,6 +23,7 @@ mod reads;
 mod review_cmd;
 mod search_cmd;
 mod sync_cmd;
+mod systemd_unit;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

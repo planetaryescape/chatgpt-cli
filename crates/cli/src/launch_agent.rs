@@ -1,13 +1,13 @@
 // Adapted from ms-todo crates/cli/src/daemon_service.rs @ 72a406042a4d46c2f8cc7c3afe6bda12e11f923b
 // (only files are written, never `launchctl`; the installed instance only;
-// write only when different). Changes: macOS only; no systemd unit.
+// write only when different). Changes: the systemd unit is in `systemd_unit`.
 
 //! `daemon install|uninstall`: start the daemon at login with a LaunchAgent,
-//! `~/Library/LaunchAgents/com.planetaryescape.chatgpt-cli.plist`. It runs
-//! this binary's `daemon run` for the installed instance, and again after a
-//! crash but not after a clean stop. Only the file is written or removed, so
-//! nothing changes in the running session; the output says how to load it
-//! now.
+//! `~/Library/LaunchAgents/com.planetaryescape.chatgpt-cli.plist`, or on Linux
+//! a systemd user unit ([`systemd_unit`]). It runs this binary's `daemon run`
+//! for the installed instance, and again after a crash but not after a clean
+//! stop. Only files are written or removed, so nothing changes in the running
+//! session; the output says how to load it now.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -16,23 +16,44 @@ use chatgpt_core::{ErrorKind, Instance, Paths};
 use chatgpt_launcher::ClientError;
 
 use crate::output::{io_error, note};
+use crate::systemd_unit;
 
 pub const LABEL: &str = "com.planetaryescape.chatgpt-cli";
 
-fn plist_path() -> Result<PathBuf, ClientError> {
-    if !cfg!(target_os = "macos") {
-        return Err(ClientError::new(
-            ErrorKind::Unsupported,
-            "starting the daemon at login is built for macOS (launchd) only",
-        ));
-    }
-    let home = std::env::var_os("HOME")
+fn home() -> Result<PathBuf, ClientError> {
+    std::env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|home| home.is_absolute())
-        .ok_or_else(|| ClientError::new(ErrorKind::Internal, "HOME isn't set to a directory"))?;
-    Ok(home
-        .join("Library/LaunchAgents")
-        .join(format!("{LABEL}.plist")))
+        .ok_or_else(|| ClientError::new(ErrorKind::Internal, "HOME isn't set to a directory"))
+}
+
+/// The file that starts the daemon at login.
+fn service_file() -> Result<PathBuf, ClientError> {
+    if cfg!(target_os = "macos") {
+        Ok(home()?
+            .join("Library/LaunchAgents")
+            .join(format!("{LABEL}.plist")))
+    } else if cfg!(target_os = "linux") {
+        Ok(systemd_unit::file(&home()?))
+    } else {
+        Err(ClientError::new(
+            ErrorKind::Unsupported,
+            "starting the daemon at login is built for macOS (launchd) and Linux (systemd) only",
+        ))
+    }
+}
+
+/// The unit, with the installing shell's PATH and XDG directories.
+fn unit(program: &Path, stderr: &Path) -> String {
+    let environment: Vec<(&str, String)> = ["PATH"]
+        .into_iter()
+        .chain(systemd_unit::DIRECTORY_VARIABLES)
+        .filter_map(|name| {
+            let value = std::env::var(name).ok().filter(|value| !value.is_empty())?;
+            Some((name, value))
+        })
+        .collect();
+    systemd_unit::unit(program, stderr, &environment)
 }
 
 /// The agent: `<exe> daemon run --instance default`, kept alive after a
@@ -95,7 +116,7 @@ pub fn install(paths: &Paths) -> Result<ExitCode, ClientError> {
             ),
         ));
     }
-    let file = plist_path()?;
+    let file = service_file()?;
     let program = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .map_err(|error| {
@@ -104,15 +125,19 @@ pub fn install(paths: &Paths) -> Result<ExitCode, ClientError> {
                 format!("cannot find this executable: {error}"),
             )
         })?;
-    // launchd opens StandardErrorPath itself, creating it with its own
-    // permissions: make the directory (0700) and the file (0600) first.
+    // launchd and systemd open the stderr file themselves, creating it with
+    // their own permissions: make the directory (0700) and the file (0600) first.
     chatgpt_launcher::open_log(&paths.daemon_stderr_file())
         .map_err(|error| io_error(&paths.daemon_stderr_file(), &error))?;
-    let contents = plist(
-        &program,
-        &paths.daemon_stderr_file(),
-        std::env::var("PATH").ok().as_deref(),
-    )?;
+    let contents = if cfg!(target_os = "macos") {
+        plist(
+            &program,
+            &paths.daemon_stderr_file(),
+            std::env::var("PATH").ok().as_deref(),
+        )?
+    } else {
+        unit(&program, &paths.daemon_stderr_file())
+    };
     let unchanged = std::fs::read_to_string(&file).is_ok_and(|current| current == contents);
     if !unchanged {
         if let Some(dir) = file.parent() {
@@ -120,24 +145,47 @@ pub fn install(paths: &Paths) -> Result<ExitCode, ClientError> {
         }
         std::fs::write(&file, contents).map_err(|error| io_error(&file, &error))?;
     }
+    let start = if cfg!(target_os = "macos") {
+        format!(
+            "To start it now: launchctl bootstrap gui/$(id -u) '{}'",
+            file.display()
+        )
+    } else {
+        // Unlike a LaunchAgent, a unit that isn't enabled never starts.
+        format!(
+            "To start it now and at each login: {}",
+            systemd_unit::start_command()
+        )
+    };
     note(&format!(
-        "{} {}. To start it now: launchctl bootstrap gui/$(id -u) '{}'",
+        "{} {}. {start}",
         if unchanged {
             "Already installed:"
         } else {
             "Installed"
         },
-        file.display(),
         file.display()
     ));
     Ok(ExitCode::SUCCESS)
 }
 
 pub fn uninstall() -> Result<ExitCode, ClientError> {
-    let file = plist_path()?;
+    let file = service_file()?;
+    let stop = if cfg!(target_os = "macos") {
+        format!("launchctl bootout gui/$(id -u)/{LABEL}")
+    } else {
+        // Left behind, it would dangle: nothing to enable is there any more.
+        let link = systemd_unit::enabled_link(&home()?);
+        match std::fs::remove_file(&link) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(io_error(&link, &error));
+            }
+            _ => systemd_unit::STOP_COMMAND.to_owned(),
+        }
+    };
     match std::fs::remove_file(&file) {
         Ok(()) => note(&format!(
-            "Removed {}. To stop it now: launchctl bootout gui/$(id -u)/{LABEL}",
+            "Removed {}. To stop it now: {stop}",
             file.display()
         )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {

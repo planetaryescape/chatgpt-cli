@@ -416,9 +416,9 @@ pub enum DaemonCommand {
         #[arg(long, short = 'n', default_value_t = 50)]
         lines: usize,
     },
-    /// Start the daemon at login (writes a macOS LaunchAgent; doesn't load it)
+    /// Start the daemon at login (writes a macOS LaunchAgent or a Linux systemd user unit; doesn't load it)
     Install,
-    /// Stop starting the daemon at login (removes the LaunchAgent)
+    /// Stop starting the daemon at login (removes the LaunchAgent or systemd unit)
     Uninstall,
     /// Run the search embedding model on stdin and stdout (started by the
     /// daemon)
