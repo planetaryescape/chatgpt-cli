@@ -37,7 +37,7 @@ It asks you to type the number of chats before it deletes anything:
 Permanently delete 3 conversation(s)? This cannot be undone. Type 3 to confirm:
 ```
 
-Deleted chats can't be recovered. If you're unsure about a group, archive it instead; that is reversible.
+Deleted chats can't be recovered from ChatGPT. Some local copies stay in the database; [the data reference](../reference/data.md#what-delete-leaves-on-disk) lists them. If you're unsure about a group, archive it instead; that is reversible.
 
 ## Check a hand-picked set
 
