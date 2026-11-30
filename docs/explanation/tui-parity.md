@@ -42,7 +42,7 @@ Test locations:
 | `x` with no marks says so | `tui::apply_needs_apply_typed_and_sends_exactly_the_marks` |
 | `x`: only `apply` (trimmed) applies; anything else says `Not applied: type apply exactly.`; `esc` cancels | `tui::apply_needs_…`, `tui_cli::browse_…` |
 | Applying: `n/total done…`, keys wait; then `Applied N change(s).` or `N failed: …`, marks cleared, reloaded | `tui::apply_needs_…`, `tui::a_failed_apply_…`, `tui_cli::apply_changes_exactly_the_marked_chats` (fake chatgpt.com changed for exactly the marked chats) |
-| `c` copies the transcript markdown (`Copied "<title>" (N KB).`), or `Transcript not loaded yet.` | `tui::copy_open_…`, `tui_cli::browse_…` (stand-in `pbcopy`) |
+| `c` copies the transcript markdown (`Copied "<title>" (N KB).`), or `Transcript not loaded yet.` | `tui::copy_open_…`, `tui_cli::browse_…` (stand-in `pbcopy`, or `wl-copy` on Linux) |
 | `o` opens `https://chatgpt.com/c/<id>` | `tui::copy_open_…` |
 | `r` reloads from the index | `tui::copy_open_…` |
 | `n` edits the local title; `enter` saves, `esc` cancels; an invalid title says why and stays open; ChatGPT's title is unchanged | `tui::edits_a_local_title`, `tui_cli::a_local_title_goes_to_the_index_and_a_refused_one_says_why` |

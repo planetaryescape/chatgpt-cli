@@ -98,6 +98,17 @@ chatgpt list --title "<new title>"
 
 Open the shared chat in ChatGPT and use its own `/c/<id>` link.
 
+## The daemon stopped when a session ended
+
+On Linux, a daemon that a command started stays in that command's systemd scope or service. When systemd stops that scope, the daemon stops too. Check where it runs:
+
+```sh
+pid=$(chatgpt daemon status | sed -n 's/^daemon: running, pid \([0-9]*\),.*/\1/p')
+cat "/proc/$pid/cgroup"
+```
+
+A path that ends in `chatgpt-cli.service` is the login unit. A path that ends in another `.scope` or `.service` belongs to the session that started the daemon. The next command starts the daemon again, and finished work is kept. To run it under systemd, use [`daemon install`](configure.md#the-background-daemon).
+
 ## Copying or opening a link needs a desktop session
 
 On Linux, `--copy` and the TUI's `c` and `o` need `WAYLAND_DISPLAY` or `DISPLAY`. A plain SSH session has neither. Use `-o <file>` instead of `--copy`, or run the command in a terminal on the desktop.

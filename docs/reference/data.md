@@ -17,6 +17,16 @@ The TS CLI that preceded this one kept its own database at `~/.local/share/chatg
 
 `chatgpt memory list` and `memory summary` read ChatGPT live. `memory classify` also reads live entries, then stores model judgments and reasons in `chatgpt.db`; it does not cache saved-memory text there.
 
+### What delete leaves on disk
+
+`chatgpt delete` removes the chat from ChatGPT, and its index row and local title from `chatgpt.db`. The indexer then removes its search chunks and their vectors. The cached transcript, summary and judgments stay. To list how many chats this affects:
+
+```sh
+sqlite3 -readonly ~/.local/share/chatgpt-cli/chatgpt.db 'select count(*) from transcripts where id not in (select id from conversations)'
+```
+
+On macOS, the database is `~/Library/Application Support/chatgpt-cli/chatgpt.db`. No command removes these rows one by one. To remove them all, stop the daemon (`chatgpt daemon stop`) and delete the database. That also drops every judgment and local title. [The open issue](../issues/delete-keeps-local-transcripts.md) has the code path.
+
 ### Tables
 
 | Table | One row per | Key columns |
