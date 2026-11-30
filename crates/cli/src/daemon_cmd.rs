@@ -73,7 +73,11 @@ fn status_text(status: &DaemonStatus, now: i64) -> String {
         match status.session.as_deref() {
             Some(source) => source,
             None if status.session_reading => {
-                "reading session… (a Keychain prompt may be waiting)"
+                if cfg!(target_os = "macos") {
+                    "reading session… (a Keychain prompt may be waiting)"
+                } else {
+                    "reading session… (a keyring prompt may be waiting)"
+                }
             }
             None => "not read yet",
         }

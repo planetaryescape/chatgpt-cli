@@ -20,7 +20,7 @@ use crate::http::Secret;
 use chromium::{
     ChromiumBrowser, Encryption, chromium_profiles, keychain_password, read_chromium_cookies,
 };
-use firefox::{firefox_profiles, read_firefox_cookies};
+use firefox::{firefox_profiles, linux_firefox_profiles, read_firefox_cookies};
 use platform::Platform;
 use safari::read_safari_cookies;
 
@@ -60,7 +60,7 @@ impl Browser {
     #[cfg(target_os = "macos")]
     pub const ALL: [Browser; 7] = platform::MACOS_BROWSERS;
     #[cfg(target_os = "linux")]
-    pub const ALL: [Browser; 1] = platform::LINUX_BROWSERS;
+    pub const ALL: [Browser; 5] = platform::LINUX_BROWSERS;
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     pub const ALL: [Browser; 0] = [];
 
@@ -90,20 +90,23 @@ impl Browser {
         }
     }
 
-    fn chromium(self) -> Option<ChromiumBrowser> {
-        let (directory, keychain_service) = match self {
-            Browser::Dia => ("Dia/User Data", "Dia Safe Storage"),
-            Browser::Chrome => ("Google/Chrome", "Chrome Safe Storage"),
-            Browser::Arc => ("Arc/User Data", "Arc Safe Storage"),
-            Browser::Brave => ("BraveSoftware/Brave-Browser", "Brave Safe Storage"),
-            Browser::Edge => ("Microsoft Edge", "Microsoft Edge Safe Storage"),
-            Browser::Chromium => ("chromium", ""),
-            Browser::Safari | Browser::Firefox => return None,
+    fn chromium(self, platform: Platform) -> Option<ChromiumBrowser> {
+        let (directory, secret) = match (platform, self) {
+            (Platform::MacOs, Browser::Dia) => ("Dia/User Data", "Dia Safe Storage"),
+            (Platform::MacOs, Browser::Chrome) => ("Google/Chrome", "Chrome Safe Storage"),
+            (Platform::MacOs, Browser::Arc) => ("Arc/User Data", "Arc Safe Storage"),
+            (Platform::MacOs, Browser::Brave) => {
+                ("BraveSoftware/Brave-Browser", "Brave Safe Storage")
+            }
+            (Platform::MacOs, Browser::Edge) => ("Microsoft Edge", "Microsoft Edge Safe Storage"),
+            (Platform::Linux, Browser::Chromium) => ("chromium", "chromium"),
+            (Platform::Linux, Browser::Chrome) => ("google-chrome", "chrome"),
+            (Platform::Linux, Browser::Brave) => ("BraveSoftware/Brave-Browser", "brave"),
+            // Edge keeps Chromium's own names for its secret.
+            (Platform::Linux, Browser::Edge) => ("microsoft-edge", "chromium"),
+            _ => return None,
         };
-        Some(ChromiumBrowser {
-            directory,
-            keychain_service,
-        })
+        Some(ChromiumBrowser { directory, secret })
     }
 }
 
@@ -132,14 +135,16 @@ fn no_default_browser_message() -> String {
             browser_list()
         )
     } else {
-        "Could not identify a supported default browser. Use --browser chromium on Linux."
-            .to_owned()
+        format!(
+            "Could not identify a supported default browser. Choose one with --browser: {}.",
+            browser_list()
+        )
     }
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum CookieError {
-    #[error("Browser session reading supports macOS and Linux (Chromium only).")]
+    #[error("Browser session reading supports macOS and Linux.")]
     UnsupportedPlatform,
     #[error("--profile requires --browser (or CHATGPT_BROWSER).")]
     ProfileWithoutBrowser,
@@ -148,7 +153,7 @@ pub enum CookieError {
     #[error("{message}", message = no_default_browser_message())]
     NoDefaultBrowser,
     #[error(
-        "Could not read Chromium Safe Storage with secret-tool: {0}. Run from your desktop session with its Secret Service keyring unlocked; install secret-tool if missing."
+        "Could not read the browser's Safe Storage key with secret-tool: {0}. Run from your desktop session with its Secret Service keyring unlocked; install secret-tool if missing."
     )]
     SecretService(&'static str),
     #[error("Safari does not have selectable cookie profiles.")]
@@ -418,16 +423,21 @@ fn read_from_browser(
             cookies,
         }));
     }
-    let chromium = browser.chromium();
+    let chromium = browser.chromium(platform);
+    let linux = platform == Platform::Linux;
     let root = match &chromium {
-        _ if platform == Platform::Linux => platform::linux_root(home, config_home),
+        Some(chromium) if linux => {
+            platform::linux_config(home, config_home).join(chromium.directory)
+        }
         Some(chromium) => home
             .join("Library/Application Support")
             .join(chromium.directory),
+        None if linux => platform::linux_firefox_root(home, config_home),
         None => home.join("Library/Application Support/Firefox/Profiles"),
     };
     let profiles = match chromium {
         Some(_) => chromium_profiles(&root),
+        None if linux => linux_firefox_profiles(&root),
         None => firefox_profiles(&root),
     };
     let candidates = match profile {
@@ -450,10 +460,10 @@ fn read_from_browser(
             Some(chromium) => read_chromium_cookies(
                 &root,
                 &candidate,
-                if platform == Platform::Linux {
-                    Encryption::Linux
+                if linux {
+                    Encryption::Linux(chromium.secret)
                 } else {
-                    Encryption::MacOs(chromium.keychain_service)
+                    Encryption::MacOs(chromium.secret)
                 },
                 CHATGPT_HOST,
                 read_password,

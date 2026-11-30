@@ -1,5 +1,7 @@
-//! Chromium's Linux Secret Service and cookie encryption formats.
+//! The Linux default browser, and Chromium's Secret Service and cookie
+//! encryption formats there.
 
+use std::ffi::OsStr;
 use std::io::{ErrorKind, Read};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -13,33 +15,64 @@ use super::{Browser, CookieError};
 
 const KEYRING_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Omarchy's Hyprland handler, which only routes links to the default
+/// browser. That one is in the list that isn't Hyprland's own.
+const ROUTER: &str = "omarchy-browser.desktop";
+
 pub(super) fn default_browser() -> Option<Browser> {
-    default_browser_with(&mut Command::new("xdg-mime"))
+    default_browser_with("xdg-mime".as_ref())
 }
 
-fn default_browser_with(command: &mut Command) -> Option<Browser> {
+fn default_browser_with(xdg_mime: &OsStr) -> Option<Browser> {
+    let handler = https_handler(&mut Command::new(xdg_mime))?;
+    if handler != ROUTER {
+        return desktop_handler(&handler);
+    }
+    let mut general = Command::new(xdg_mime);
+    desktop_handler(&https_handler(general.env("XDG_CURRENT_DESKTOP", ""))?)
+}
+
+fn https_handler(xdg_mime: &mut Command) -> Option<String> {
     let output = command_output(
-        command.args(["query", "default", "x-scheme-handler/https"]),
+        xdg_mime.args(["query", "default", "x-scheme-handler/https"]),
         Duration::from_secs(5),
     )
     .ok()?;
-    desktop_handler(std::str::from_utf8(&output).ok()?.trim())
+    Some(std::str::from_utf8(&output).ok()?.trim().to_owned())
 }
 
+/// Native packages' desktop entries. Not the reverse-DNS names
+/// (`com.google.Chrome.desktop`): Flatpak's have those too, and a Flatpak
+/// browser's profile is elsewhere.
 fn desktop_handler(handler: &str) -> Option<Browser> {
     match handler {
         "chromium.desktop" | "chromium-browser.desktop" => Some(Browser::Chromium),
+        "google-chrome.desktop" => Some(Browser::Chrome),
+        "firefox.desktop" | "firefox-esr.desktop" => Some(Browser::Firefox),
+        "brave-browser.desktop" => Some(Browser::Brave),
+        "microsoft-edge.desktop" => Some(Browser::Edge),
         _ => None,
     }
 }
 
-pub(super) fn keyring_password(_service: &str) -> Result<String, CookieError> {
-    keyring_password_with(&mut Command::new("secret-tool"), KEYRING_TIMEOUT)
+pub(super) fn keyring_password(application: &str) -> Result<String, CookieError> {
+    keyring_password_with(
+        &mut Command::new("secret-tool"),
+        application,
+        KEYRING_TIMEOUT,
+    )
 }
 
-fn keyring_password_with(command: &mut Command, timeout: Duration) -> Result<String, CookieError> {
-    let output = command_output(command.args(["lookup", "application", "chromium"]), timeout)
-        .map_err(CookieError::SecretService)?;
+fn keyring_password_with(
+    command: &mut Command,
+    application: &str,
+    timeout: Duration,
+) -> Result<String, CookieError> {
+    let output = command_output(
+        command.args(["lookup", "application", application]),
+        timeout,
+    )
+    .map_err(CookieError::SecretService)?;
     let password = String::from_utf8(output)
         .map_err(|_| CookieError::SecretService("the secret is not UTF-8"))?;
     // Captured secret-tool output has no added newline; preserve the secret bytes.
@@ -131,6 +164,7 @@ impl Decryptor {
         encrypted: &[u8],
         host: &str,
         has_host_hash: bool,
+        application: &str,
         read_password: &dyn Fn(&str) -> Result<String, CookieError>,
     ) -> Result<String, CookieError> {
         let key = match encrypted.get(..3) {
@@ -139,7 +173,7 @@ impl Decryptor {
                 Some(key) => key,
                 None => *self
                     .secret_key
-                    .insert(derive_key(&read_password("chromium")?)),
+                    .insert(derive_key(&read_password(application)?)),
             },
             _ => {
                 return Err(CookieError::Decrypt(
@@ -151,7 +185,7 @@ impl Decryptor {
         let plain = cbc::Decryptor::<aes::Aes128>::new((&key).into(), &[b' '; 16].into())
             .decrypt_padded_mut::<Pkcs7>(&mut buffer)
             .map_err(|_| {
-                CookieError::Decrypt("bad padding; the Chromium cookie key may be wrong")
+                CookieError::Decrypt("bad padding; the browser's cookie key may be wrong")
             })?;
         let plain = if has_host_hash {
             let (hash, value) = plain
@@ -159,7 +193,7 @@ impl Decryptor {
                 .ok_or(CookieError::Decrypt("value is shorter than its host hash"))?;
             if hash != Sha256::digest(host.as_bytes()).as_slice() {
                 return Err(CookieError::Decrypt(
-                    "host hash mismatch; the Chromium cookie key or host may be wrong",
+                    "host hash mismatch; the browser's cookie key or host may be wrong",
                 ));
             }
             value
