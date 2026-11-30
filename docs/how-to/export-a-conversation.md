@@ -16,11 +16,13 @@ Paste it wherever you need it. Exporting doesn't need `chatgpt sync`.
 
 ```sh
 chatgpt export <link>                  # print to stdout
-chatgpt export <link> --copy           # clipboard (macOS pbcopy)
+chatgpt export <link> --copy           # clipboard
 chatgpt export <link> -o               # file named after the title, e.g. garden-lighting-notes.md
 chatgpt export <link> -o idea.md       # file with the name you choose
 chatgpt export <link> --copy -o        # both
 ```
+
+On Linux, `--copy` uses `wl-copy` (package `wl-clipboard`) under Wayland, and `xclip` or `xsel` under X11. It needs a desktop session, so it stops with an error over plain SSH.
 
 `<link>` accepts:
 

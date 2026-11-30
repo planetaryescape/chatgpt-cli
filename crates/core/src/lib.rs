@@ -2,7 +2,7 @@
 //! ([`Paths`], [`Instance`]) and the categories of failure ([`ErrorKind`]).
 //! No I/O beyond reading paths and the environment, reading and writing
 //! the user config ([`user_config`]), and handing text or a link to
-//! macOS's `pbcopy` and `open` ([`desktop`]).
+//! the desktop's clipboard and link programs ([`desktop`]).
 
 pub mod desktop;
 mod duration;

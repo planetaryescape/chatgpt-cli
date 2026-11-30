@@ -49,8 +49,11 @@ fn synced() -> Env {
 
 #[test]
 fn browse_filter_preview_copy_mark_and_quit_without_applying() {
-    let env = synced();
-    let pbcopy = recording_tool(&env, "pbcopy");
+    let mut env = synced();
+    let macos = cfg!(target_os = "macos");
+    let clipboard = recording_tool(&env, if macos { "pbcopy" } else { "wl-copy" });
+    env.extra_env
+        .push(("WAYLAND_DISPLAY".into(), "wayland-test".into()));
     let before = fake_chat_states(&env);
     let mut pty = Pty::spawn(&env, &["tui"], None, ROWS, COLS);
     let screen = pty.wait_for_screen("Hello from a-one");
@@ -83,17 +86,15 @@ fn browse_filter_preview_copy_mark_and_quit_without_applying() {
     assert_eq!(cached, 1);
 
     pty.send("c");
-    if cfg!(target_os = "macos") {
-        pty.wait_for_screen("Copied \"Two\" (0 KB).");
-        assert!(
-            std::fs::read_to_string(&pbcopy)
-                .unwrap()
-                .starts_with("args:\n# Two\n\nhttps://chatgpt.com/c/b-two")
-        );
-    } else {
-        pty.wait_for_screen("--copy uses pbcopy and only works on macOS.");
-        assert!(!pbcopy.exists(), "an unsupported copy invoked pbcopy");
-    }
+    pty.wait_for_screen("Copied \"Two\" (0 KB).");
+    let args = if macos { "" } else { "--type text/plain" };
+    assert!(
+        std::fs::read_to_string(&clipboard)
+            .unwrap()
+            .starts_with(&format!(
+                "args:{args}\n# Two\n\nhttps://chatgpt.com/c/b-two"
+            ))
+    );
 
     pty.send("ka");
     pty.wait_for_screen("marked: 0 delete, 1 archive (x to apply)");

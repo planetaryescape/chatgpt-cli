@@ -193,7 +193,15 @@ fn the_next_chat_is_fetched_while_this_one_is_read() {
 fn view_pages_the_transcript_and_open_hands_the_link_to_the_browser() {
     let mut env = synced();
     let pager = recording_tool(&env, "pager");
-    let open = recording_tool(&env, "open");
+    let open = recording_tool(
+        &env,
+        if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        },
+    );
+    env.extra_env.push(("DISPLAY".into(), ":0".into()));
     env.extra_env.push((
         "PAGER".into(),
         env.tools.join("pager").display().to_string(),

@@ -98,9 +98,13 @@ chatgpt list --title "<new title>"
 
 Open the shared chat in ChatGPT and use its own `/c/<id>` link.
 
-## `--copy uses pbcopy and only works on macOS`
+## Copying or opening a link needs a desktop session
 
-Use `-o <file>` instead of `--copy`.
+On Linux, `--copy` and the TUI's `c` and `o` need `WAYLAND_DISPLAY` or `DISPLAY`. A plain SSH session has neither. Use `-o <file>` instead of `--copy`, or run the command in a terminal on the desktop.
+
+## `no clipboard program found`
+
+Install `wl-clipboard` (Wayland), or `xclip` or `xsel` (X11).
 
 ## The TUI says `N failed` after an apply
 

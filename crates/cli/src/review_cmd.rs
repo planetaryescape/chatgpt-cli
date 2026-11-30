@@ -191,10 +191,10 @@ async fn triage(
                 }
                 shown = None;
             }
-            // As `Bun.spawn(["open", …])`: failing to start it isn't the
-            // review's problem.
             "o" => {
-                let _ = chatgpt_core::desktop::open_chat(&row.id);
+                if let Err(error) = chatgpt_core::desktop::open_chat(&row.id) {
+                    print(&format!("({error})\n"));
+                }
             }
             key => {
                 let accepted = matches!(key, "\r" | "\n")
