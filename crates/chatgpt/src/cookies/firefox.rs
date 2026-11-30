@@ -16,20 +16,37 @@ pub(crate) fn firefox_profiles(root: &Path) -> Vec<String> {
     let preferred = root
         .parent()
         .and_then(|parent| std::fs::read_to_string(parent.join("profiles.ini")).ok())
-        .and_then(|ini| preferred_profile(&ini));
-    profiles.sort_by(|a, b| {
-        (Some(a) != preferred.as_ref())
-            .cmp(&(Some(b) != preferred.as_ref()))
-            .then_with(|| a.cmp(b))
-    });
+        .and_then(|ini| preferred_profile(&ini, "Profiles/"));
+    sort_profiles(&mut profiles, preferred.as_ref());
     profiles
 }
 
-/// The install's `Default=Profiles/<dir>`, else the section marked `Default=1`.
-fn preferred_profile(ini: &str) -> Option<String> {
+/// [`firefox_profiles`] on Linux, where `profiles.ini` and other directories
+/// (`Crash Reports`) are beside the profiles.
+pub(crate) fn linux_firefox_profiles(root: &Path) -> Vec<String> {
+    let mut profiles = subdirectories(root);
+    profiles.retain(|name| root.join(name).join("cookies.sqlite").exists());
+    let preferred = std::fs::read_to_string(root.join("profiles.ini"))
+        .ok()
+        .and_then(|ini| preferred_profile(&ini, ""));
+    sort_profiles(&mut profiles, preferred.as_ref());
+    profiles
+}
+
+fn sort_profiles(profiles: &mut [String], preferred: Option<&String>) {
+    profiles.sort_by(|a, b| {
+        (Some(a) != preferred)
+            .cmp(&(Some(b) != preferred))
+            .then_with(|| a.cmp(b))
+    });
+}
+
+/// The install's `Default=<parent><dir>`, else the section marked `Default=1`.
+fn preferred_profile(ini: &str, parent: &str) -> Option<String> {
     let profile_dir = |line: &str, key: &str| {
-        line.strip_prefix(key)?
-            .strip_prefix("Profiles/")
+        line.strip_prefix(key)
+            .filter(|value| *value != "1")?
+            .strip_prefix(parent)
             .map(|dir| dir.trim().to_owned())
     };
     if let Some(dir) = ini.lines().find_map(|line| profile_dir(line, "Default=")) {

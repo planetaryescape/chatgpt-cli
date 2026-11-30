@@ -6,7 +6,7 @@ Search, export and manage your ChatGPT history from the terminal. `chatgpt` uses
 
 ## Quick start
 
-You need macOS or Linux x86_64 with glibc 2.35 or newer, and a supported browser logged in to [chatgpt.com](https://chatgpt.com) on that machine. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports native Chromium with a Secret Service keyring. Install the latest release into `~/.local/bin`:
+You need macOS or Linux x86_64 with glibc 2.35 or newer, and a supported browser logged in to [chatgpt.com](https://chatgpt.com) on that machine. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge; all but Firefox need a Secret Service keyring. Install the latest release into `~/.local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/planetaryescape/chatgpt-cli/main/install.sh | sh
@@ -16,16 +16,16 @@ chatgpt list --limit 10
 
 The installer checks the release's SHA-256 before installing, and warns when another `chatgpt` comes earlier on your PATH. To pick a release or a place, pipe into `sh -s -- --version v0.1.5 --prefix <dir>` (installs into `<dir>/bin`).
 
-The CLI uses the system's HTTPS default browser when supported. To choose a browser or profile, put the flags before the command: `chatgpt --browser chrome --profile "Profile 1" sync` on macOS, or `chatgpt --browser chromium --profile Default sync` on Linux. `CHATGPT_BROWSER` and `CHATGPT_BROWSER_PROFILE` also work. On macOS, Chromium browsers may ask for access to their **Safe Storage** Keychain item; Safari may need Full Disk Access for your terminal. Commands operate on active chats by default. Add `--archived` or `--all` when you intend to include archived chats.
+The CLI uses the system's HTTPS default browser when supported. To choose a browser or profile, put the flags before the command: `chatgpt --browser chrome --profile "Profile 1" sync`. `CHATGPT_BROWSER` and `CHATGPT_BROWSER_PROFILE` also work. On macOS, Chromium browsers may ask for access to their **Safe Storage** Keychain item; Safari may need Full Disk Access for your terminal. Commands operate on active chats by default. Add `--archived` or `--all` when you intend to include archived chats.
 
-On Linux, install `secret-tool` and `xdg-mime` using your distribution's package manager, and keep your desktop keyring unlocked. Sign in to ChatGPT in Chromium through a local or remote desktop; there is no terminal-only login flow. A headless machine still needs that initial browser session and access to its user's Secret Service. Check the required tools, then sync:
+On Linux, install `secret-tool` and `xdg-mime` using your distribution's package manager, and keep your desktop keyring unlocked. Sign in to ChatGPT in the browser through a local or remote desktop; there is no terminal-only login flow. A headless machine still needs that initial browser session and access to its user's Secret Service. Check the required tools, then sync:
 
 ```sh
-command -v chromium secret-tool xdg-mime
-chatgpt --browser chromium sync
+command -v secret-tool xdg-mime
+chatgpt sync
 ```
 
-Other Linux browsers, KWallet, sandboxed browser packages and Linux ARM64 are outside this release's scope.
+Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and Linux ARM64 are outside this release's scope.
 
 Every command talks to a background daemon, which the first command starts. It reads your browser session once and keeps the token in memory, keeps the local index, the search index and its embeddings fresh, and judges new chats with Jev once you configure a Jev key. `list` and `search` answer from the index without touching the network. `chatgpt daemon status` shows what it's doing; `chatgpt daemon install` writes its login-startup configuration (launchd on macOS, systemd on Linux). See [how it works](docs/explanation/rust-daemon.md).
 

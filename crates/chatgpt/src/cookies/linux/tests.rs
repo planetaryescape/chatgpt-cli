@@ -11,7 +11,7 @@ use super::*;
 use crate::cookies::{
     BrowserSelection, CHATGPT_HOST, SESSION_COOKIE,
     chromium::{Encryption, read_chromium_cookies},
-    platform::{Platform, linux_root},
+    platform::{Platform, linux_config},
     read_browser_session_with,
 };
 
@@ -66,7 +66,13 @@ fn read(
     root: &Path,
     password: &dyn Fn(&str) -> Result<String, CookieError>,
 ) -> Result<Vec<crate::cookies::BrowserCookie>, CookieError> {
-    read_chromium_cookies(root, "Default", Encryption::Linux, CHATGPT_HOST, password)
+    read_chromium_cookies(
+        root,
+        "Default",
+        Encryption::Linux("chromium"),
+        CHATGPT_HOST,
+        password,
+    )
 }
 
 fn selection(profile: Option<&str>) -> BrowserSelection {
@@ -77,13 +83,28 @@ fn selection(profile: Option<&str>) -> BrowserSelection {
 }
 
 #[test]
-fn maps_only_known_chromium_desktop_handlers() {
+fn maps_only_known_native_desktop_handlers() {
     for name in ["chromium.desktop", "chromium-browser.desktop"] {
         assert_eq!(desktop_handler(name), Some(Browser::Chromium));
     }
+    for (name, browser) in [
+        ("google-chrome.desktop", Browser::Chrome),
+        ("firefox.desktop", Browser::Firefox),
+        ("firefox-esr.desktop", Browser::Firefox),
+        ("brave-browser.desktop", Browser::Brave),
+        ("microsoft-edge.desktop", Browser::Edge),
+    ] {
+        assert_eq!(desktop_handler(name), Some(browser), "{name}");
+    }
     for name in [
-        "google-chrome.desktop",
-        "firefox.desktop",
+        // Flatpak's and Snap's.
+        "com.google.Chrome.desktop",
+        "org.mozilla.firefox.desktop",
+        "com.brave.Browser.desktop",
+        "com.microsoft.Edge.desktop",
+        "firefox_firefox.desktop",
+        "google-chrome-beta.desktop",
+        "omarchy-browser.desktop",
         "org.chromium.Chromium.desktop",
         "/usr/share/applications/chromium.desktop",
         "chromium.desktop; evil",
@@ -92,7 +113,14 @@ fn maps_only_known_chromium_desktop_handlers() {
     ] {
         assert_eq!(desktop_handler(name), None, "{name}");
     }
-    assert_eq!(Platform::Linux.browsers(), [Browser::Chromium]);
+    assert_eq!(
+        Platform::Linux
+            .browsers()
+            .iter()
+            .map(|browser| browser.name())
+            .collect::<Vec<_>>(),
+        ["chromium", "chrome", "firefox", "brave", "edge"]
+    );
     assert_eq!(
         Platform::MacOs
             .browsers()
@@ -111,18 +139,18 @@ fn maps_only_known_chromium_desktop_handlers() {
 #[test]
 fn uses_only_absolute_xdg_config_home() {
     let home = Path::new("/synthetic-home");
-    assert_eq!(linux_root(home, None), home.join(".config/chromium"));
+    assert_eq!(linux_config(home, None), home.join(".config"));
     assert_eq!(
-        linux_root(home, Some(Path::new(""))),
-        home.join(".config/chromium")
+        linux_config(home, Some(Path::new(""))),
+        home.join(".config")
     );
     assert_eq!(
-        linux_root(home, Some(Path::new("relative"))),
-        home.join(".config/chromium")
+        linux_config(home, Some(Path::new("relative"))),
+        home.join(".config")
     );
     assert_eq!(
-        linux_root(home, Some(Path::new("/custom"))),
-        Path::new("/custom/chromium")
+        linux_config(home, Some(Path::new("/custom"))),
+        Path::new("/custom")
     );
 }
 
@@ -215,12 +243,12 @@ fn unsupported_or_missing_default_never_falls_back_to_chromium() {
         ),
         Err(CookieError::NoDefaultBrowser)
     ));
-    for browser in [Browser::Firefox, Browser::Chrome] {
+    for browser in [Browser::Safari, Browser::Arc] {
         assert!(
             matches!(read_browser_session_with(&BrowserSelection::default(), home.path(), Some(browser), Platform::Linux, None, &no_keyring), Err(CookieError::UnsupportedBrowser(name)) if name == browser.name())
         );
     }
-    for name in ["chrome", "firefox", "safari", "brave", "edge", "arc", "dia"] {
+    for name in ["safari", "arc", "dia"] {
         assert!(
             matches!(read_browser_session_with(&BrowserSelection { browser: Some(name.into()), profile: None }, home.path(), None, Platform::Linux, None, &no_keyring), Err(CookieError::UnsupportedBrowser(rejected)) if rejected == name)
         );
@@ -444,7 +472,9 @@ fn invalid_ciphertext_keys_host_hashes_and_utf8_fail_without_values_in_errors() 
     ];
     for cipher in cases {
         let error = Decryptor::default()
-            .decrypt(&cipher, CHATGPT_HOST, true, &|_| Ok(PASSWORD.into()))
+            .decrypt(&cipher, CHATGPT_HOST, true, "chromium", &|_| {
+                Ok(PASSWORD.into())
+            })
             .unwrap_err();
         let printed = format!("{error} {error:?}");
         assert!(matches!(error, CookieError::Decrypt(_)));
@@ -505,4 +535,112 @@ fn v11_before_schema_24_has_no_host_hash() {
         read(root.path(), &|_| Ok(PASSWORD.into())).unwrap()[0].value,
         "older-session"
     );
+}
+
+fn from(
+    browser: &str,
+    profile: Option<&str>,
+    home: &Path,
+    config: Option<&Path>,
+    password: &dyn Fn(&str) -> Result<String, CookieError>,
+) -> Result<crate::cookies::BrowserSession, CookieError> {
+    read_browser_session_with(
+        &BrowserSelection {
+            browser: Some(browser.into()),
+            profile: profile.map(str::to_owned),
+        },
+        home,
+        None,
+        Platform::Linux,
+        config,
+        password,
+    )
+}
+
+#[test]
+fn each_chromium_browser_has_its_own_root_and_keyring_application() {
+    let home = tempfile::tempdir().unwrap();
+    for (browser, root, application) in [
+        ("chromium", "chromium", "chromium"),
+        ("chrome", "google-chrome", "chrome"),
+        ("brave", "BraveSoftware/Brave-Browser", "brave"),
+        ("edge", "microsoft-edge", "chromium"),
+    ] {
+        let root = home.path().join(".config").join(root);
+        let db = profile(&root, "Default", Some("24"));
+        let key = derive_key(&format!("{browser}-password"));
+        let cipher = encrypted(b"v11", &key, Some(CHATGPT_HOST), browser.as_bytes());
+        insert(&db, CHATGPT_HOST, SESSION_COOKIE, "", &cipher, 0);
+        let session = from(browser, Some("Default"), home.path(), None, &|asked| {
+            assert_eq!(asked, application);
+            Ok(format!("{browser}-password"))
+        })
+        .unwrap();
+        assert_eq!(session.source(), format!("{browser} profile \"Default\""));
+        assert_eq!(session.session_token().unwrap().value.expose(), browser);
+        // A failed lookup never falls back to the fixed key.
+        assert!(matches!(
+            from(browser, None, home.path(), None, &no_keyring),
+            Err(CookieError::SecretService(_))
+        ));
+    }
+}
+
+fn firefox_profile(root: &Path, name: &str, token: &str) {
+    let dir = root.join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = Connection::open(dir.join("cookies.sqlite")).unwrap();
+    db.execute_batch("create table moz_cookies (host text, name text, value text, expiry integer, originAttributes text);").unwrap();
+    db.execute(
+        "insert into moz_cookies values (?1, ?2, ?3, 0, '')",
+        params![CHATGPT_HOST, SESSION_COOKIE, token],
+    )
+    .unwrap();
+}
+
+#[test]
+fn firefox_reads_the_installs_default_profile_beside_its_profiles_ini() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config");
+    let token = |profile: Option<&str>| {
+        from("firefox", profile, home.path(), Some(&config), &no_keyring).map(|session| {
+            (
+                session.profile.clone().unwrap(),
+                session.session_token().unwrap().value.expose().to_owned(),
+            )
+        })
+    };
+    let root = config.join("mozilla/firefox");
+    firefox_profile(&root, "a.default", "a");
+    firefox_profile(&root, "b.default-release", "b");
+    std::fs::create_dir_all(root.join("Crash Reports")).unwrap();
+    let pair = |profile: &str, token: &str| (profile.to_owned(), token.to_owned());
+    assert_eq!(token(None).unwrap(), pair("a.default", "a"));
+
+    // Firefox's own file: the profile marked Default=1 comes first in it.
+    std::fs::write(
+        root.join("profiles.ini"),
+        "[Profile1]\nName=default\nIsRelative=1\nPath=a.default\nDefault=1\n\n[Profile0]\nName=default-release\nIsRelative=1\nPath=b.default-release\n\n[General]\nStartWithLastProfile=1\nVersion=2\n\n[Install4F96D1932A9F858E]\nDefault=b.default-release\nLocked=1\n",
+    )
+    .unwrap();
+    assert_eq!(token(None).unwrap(), pair("b.default-release", "b"));
+    assert_eq!(token(Some("a.default")).unwrap(), pair("a.default", "a"));
+    assert_eq!(
+        token(Some("Crash Reports")).unwrap_err().to_string(),
+        "Profile \"Crash Reports\" was not found in firefox. Available profiles: b.default-release, a.default."
+    );
+
+    std::fs::write(
+        root.join("profiles.ini"),
+        "[Profile0]\nPath=b.default-release\nDefault=1\n\n[Profile1]\nPath=a.default\n",
+    )
+    .unwrap();
+    assert_eq!(token(None).unwrap(), pair("b.default-release", "b"));
+
+    // While it exists, Firefox uses the old directory. Native messaging hosts
+    // alone don't make it.
+    std::fs::create_dir_all(home.path().join(".mozilla/native-messaging-hosts")).unwrap();
+    assert_eq!(token(None).unwrap(), pair("b.default-release", "b"));
+    firefox_profile(&home.path().join(".mozilla/firefox"), "old.default", "old");
+    assert_eq!(token(None).unwrap(), pair("old.default", "old"));
 }

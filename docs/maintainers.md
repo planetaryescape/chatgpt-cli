@@ -155,7 +155,7 @@ The database holds private conversations that mention other people.
 
 Settle these with the owner before changing them.
 
-- **Auth comes from a local browser session.** Use a supported system HTTPS default browser unless `--browser` and `--profile` select another source. Linux supports native Chromium with Secret Service; macOS supports the browsers listed below. Do not silently fall back to another browser, which may be logged into a different account. No separate login flow or stored ChatGPT tokens.
+- **Auth comes from a local browser session.** Use a supported system HTTPS default browser unless `--browser` and `--profile` select another source. Linux and macOS support the browsers listed below. Do not silently fall back to another browser, which may be logged into a different account. No separate login flow or stored ChatGPT tokens.
 - **HTTP goes through `impit`.** Plain fetch and curl are blocked by Cloudflare. Headless Chrome was challenged too; a visible browser works but can't run for every command.
 - **Model credentials.** Environment variables take precedence over `~/.config/chatgpt-cli/config.json`. A configured OpenAI or Anthropic key replaces that provider's subscription CLI for model work. Without those keys, summaries try Codex `gpt-6-luna`, then `claude -p --model haiku`.
 - **Memory classification.** The saved-memory rubric and version are separate from chat classification; see `docs/reference/memory-classification.md`. Quick decisions can only keep or route to Luna. Every delete suggestion needs Luna review. Do not infer memory staleness from an archived source chat.
@@ -168,7 +168,7 @@ Settle these with the owner before changing them.
 
 ## Out of scope
 
-- Browser-session auth beyond macOS and Linux Chromium with Secret Service. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Other Linux browsers, KWallet, sandboxed browser packages and terminal-only login are out of scope. Linux distribution is x86_64 glibc only; Linux ARM64, and musl are not implemented.
+- Browser-session auth beyond the supported browsers. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge, with Secret Service; Safari, Dia and Arc are not made for Linux (arc.net/faq and diabrowser.com, checked 2026-11-30). Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and terminal-only login are out of scope. Linux distribution is x86_64 glibc only; Linux ARM64 and musl are not implemented.
 - Sending messages or starting chats. Verified 2026-09-28: a send without sentinel tokens gets `403 Unusual activity has been detected from your device`, and the tokens need Turnstile and fingerprinting programs that only a real browser runs. See [The chatgpt.com web API](explanation/chatgpt-api.md#sending-messages).
 - Shared links (`/share/…`).
 - A web UI.

@@ -13,7 +13,13 @@ pub(super) const MACOS_BROWSERS: [Browser; 7] = [
     Browser::Brave,
     Browser::Edge,
 ];
-pub(super) const LINUX_BROWSERS: [Browser; 1] = [Browser::Chromium];
+pub(super) const LINUX_BROWSERS: [Browser; 5] = [
+    Browser::Chromium,
+    Browser::Chrome,
+    Browser::Firefox,
+    Browser::Brave,
+    Browser::Edge,
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Platform {
@@ -50,12 +56,23 @@ impl Platform {
     }
 }
 
-pub(super) fn linux_root(home: &Path, config_home: Option<&Path>) -> PathBuf {
+pub(super) fn linux_config(home: &Path, config_home: Option<&Path>) -> PathBuf {
     config_home
         .filter(|path| path.is_absolute())
         .map(Path::to_owned)
         .unwrap_or_else(|| home.join(".config"))
-        .join("chromium")
+}
+
+/// Firefox keeps `~/.mozilla/firefox` while it exists, and else uses the
+/// config directory (since 147): `GetLegacyOrXDGHomePath` in its
+/// `nsXREDirProvider.cpp`.
+pub(super) fn linux_firefox_root(home: &Path, config_home: Option<&Path>) -> PathBuf {
+    let legacy = home.join(".mozilla/firefox");
+    if legacy.exists() {
+        legacy
+    } else {
+        linux_config(home, config_home).join("mozilla/firefox")
+    }
 }
 
 const LAUNCH_SERVICES_PLIST: &str =

@@ -1,4 +1,4 @@
-//! Chromium cookie stores (macOS browsers and Linux Chromium).
+//! Chromium cookie stores (macOS and Linux).
 //!
 //! Ported from the TS CLI's `src/auth/chromium-cookies.ts` and the profile
 //! ordering in `browser-cookies.ts` @ 1b8c950.
@@ -16,10 +16,11 @@ use super::{
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ChromiumBrowser {
-    /// Under `~/Library/Application Support`.
+    /// Under `~/Library/Application Support`, or on Linux the config directory.
     pub(crate) directory: &'static str,
-    /// The Keychain item holding the cookie encryption password.
-    pub(crate) keychain_service: &'static str,
+    /// What names the cookie encryption password: the Keychain item, or on
+    /// Linux the Secret Service item's `application`.
+    pub(crate) secret: &'static str,
 }
 
 /// Seconds between the Windows epoch (1601), which Chromium timestamps use, and 1970.
@@ -118,7 +119,7 @@ fn is_numbered_profile(name: &str) -> bool {
 #[derive(Clone, Copy)]
 pub(crate) enum Encryption<'a> {
     MacOs(&'a str),
-    Linux,
+    Linux(&'a str),
 }
 
 /// Reads unexpired cookies for `host` and `.host` from one profile.
@@ -178,15 +179,19 @@ pub(crate) fn read_chromium_cookies(
     rows.into_iter()
         .map(|row| {
             let value = match encryption {
-                Encryption::Linux if !row.value.is_empty() && !row.encrypted.is_empty() => {
+                Encryption::Linux(_) if !row.value.is_empty() && !row.encrypted.is_empty() => {
                     return Err(CookieError::Decrypt(
                         "cookie has both plaintext and encrypted values",
                     ));
                 }
-                Encryption::Linux if row.encrypted.is_empty() => row.value,
-                Encryption::Linux => {
-                    linux.decrypt(&row.encrypted, &row.domain, schema >= 24, read_password)?
-                }
+                Encryption::Linux(_) if row.encrypted.is_empty() => row.value,
+                Encryption::Linux(application) => linux.decrypt(
+                    &row.encrypted,
+                    &row.domain,
+                    schema >= 24,
+                    application,
+                    read_password,
+                )?,
                 Encryption::MacOs(_) if !row.value.is_empty() => row.value,
                 Encryption::MacOs(service) => {
                     let key = match key {
