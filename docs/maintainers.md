@@ -168,7 +168,7 @@ Settle these with the owner before changing them.
 
 ## Out of scope
 
-- Browser-session auth beyond macOS and Linux Chromium with Secret Service. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Other Linux browsers, KWallet, sandboxed browser packages and terminal-only login are out of scope. Linux distribution is x86_64 glibc only; Linux ARM64, musl, systemd login startup and Linux desktop copy/open actions are not implemented.
+- Browser-session auth beyond macOS and Linux Chromium with Secret Service. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Other Linux browsers, KWallet, sandboxed browser packages and terminal-only login are out of scope. Linux distribution is x86_64 glibc only; Linux ARM64, musl and Linux desktop copy/open actions are not implemented.
 - Sending messages or starting chats. Verified 2026-09-28: a send without sentinel tokens gets `403 Unusual activity has been detected from your device`, and the tokens need Turnstile and fingerprinting programs that only a real browser runs. See [The chatgpt.com web API](explanation/chatgpt-api.md#sending-messages).
 - Shared links (`/share/…`).
 - A web UI.

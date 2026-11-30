@@ -631,8 +631,8 @@ Commands:
   status     Show the daemon's state, starting it if it isn't running
   stop       Stop the daemon
   logs       Print the daemon's log
-  install    Start the daemon at login (writes a macOS LaunchAgent; doesn't load it)
-  uninstall  Stop starting the daemon at login (removes the LaunchAgent)
+  install    Start the daemon at login (writes a macOS LaunchAgent or a Linux systemd user unit; doesn't load it)
+  uninstall  Stop starting the daemon at login (removes the LaunchAgent or systemd unit)
   help       Print this message or the help of the given subcommand(s)
 
 Options:
@@ -686,7 +686,7 @@ Options:
 ## `chatgpt daemon install`
 
 ```text
-Start the daemon at login (writes a macOS LaunchAgent; doesn't load it)
+Start the daemon at login (writes a macOS LaunchAgent or a Linux systemd user unit; doesn't load it)
 
 Usage: chatgpt daemon install [OPTIONS]
 
@@ -699,7 +699,7 @@ Options:
 ## `chatgpt daemon uninstall`
 
 ```text
-Stop starting the daemon at login (removes the LaunchAgent)
+Stop starting the daemon at login (removes the LaunchAgent or systemd unit)
 
 Usage: chatgpt daemon uninstall [OPTIONS]
 
