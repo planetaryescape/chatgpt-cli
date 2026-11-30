@@ -89,6 +89,9 @@ impl Env {
             // internet (a test that wants the real path overrides both).
             .env("CHATGPT_TEST_EMBEDDER", "fake")
             .env("CHATGPT_MODEL_BASE_URL", UNREACHABLE)
+            // No desktop, and so no clipboard, of the developer's.
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("DISPLAY")
             .env_remove("CHATGPT_INSTANCE")
             .env_remove("CHATGPT_BROWSER")
             .env_remove("CHATGPT_BROWSER_PROFILE")
@@ -538,7 +541,7 @@ pub fn indexed_update_time(env: &Env, id: &str) -> String {
         .unwrap()
 }
 
-/// A stand-in `name` on the tools `PATH` (`pbcopy`, `open`, a pager) that
+/// A stand-in `name` on the tools `PATH` (`pbcopy`, `xdg-open`, a pager) that
 /// appends its arguments, then its stdin, to `<home>/<name>.log`.
 pub fn recording_tool(env: &Env, name: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;

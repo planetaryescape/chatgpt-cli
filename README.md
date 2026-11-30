@@ -25,7 +25,7 @@ command -v chromium secret-tool xdg-mime
 chatgpt --browser chromium sync
 ```
 
-Other Linux browsers, KWallet, sandboxed browser packages and Linux ARM64 are outside this release's scope. Clipboard copying and desktop link opening are supported on macOS.
+Other Linux browsers, KWallet, sandboxed browser packages and Linux ARM64 are outside this release's scope.
 
 Every command talks to a background daemon, which the first command starts. It reads your browser session once and keeps the token in memory, keeps the local index, the search index and its embeddings fresh, and judges new chats with Jev once you configure a Jev key. `list` and `search` answer from the index without touching the network. `chatgpt daemon status` shows what it's doing; `chatgpt daemon install` writes its login-startup configuration (launchd on macOS, systemd on Linux). See [how it works](docs/explanation/rust-daemon.md).
 

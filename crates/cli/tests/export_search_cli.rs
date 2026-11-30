@@ -148,6 +148,25 @@ fn export_errors_match_the_ts_clis() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn export_copy_uses_the_displays_clipboard_program_and_says_when_there_is_none() {
+    let mut env = synced(chats());
+    let (code, stdout, stderr) = run(&env, &["export", UUID, "--copy"]);
+    assert_ne!(code, Some(0));
+    assert_eq!(stdout, "");
+    assert!(stderr.contains("needs a desktop session"), "{stderr}");
+
+    let expected = env.stdout(&["export", UUID]);
+    let xclip = support::recording_tool(&env, "xclip");
+    env.extra_env.push(("DISPLAY".into(), ":99".into()));
+    let (code, _, stderr) = run(&env, &["export", UUID, "--copy"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let copied = std::fs::read_to_string(xclip).unwrap();
+    let copied = copied.strip_prefix("args:-selection clipboard\n").unwrap();
+    assert_eq!(copied.trim_end(), expected.trim_end());
+}
+
 #[test]
 fn export_writes_files_named_from_the_title() {
     let env = synced(chats());
