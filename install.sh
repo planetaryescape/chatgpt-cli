@@ -80,8 +80,9 @@ case "$os:$machine" in
   Darwin:arm64) platform="macos"; arch="aarch64" ;;
   Darwin:x86_64) platform="macos"; arch="x86_64" ;;
   Linux:x86_64) platform="linux"; arch="x86_64" ;;
+  Linux:aarch64) platform="linux"; arch="aarch64" ;;
   *)
-    echo "no prebuilt chatgpt for $os $machine: supported platforms are macOS arm64/x86_64 and Linux x86_64 (glibc)" >&2
+    echo "no prebuilt chatgpt for $os $machine: supported platforms are macOS arm64/x86_64 and Linux aarch64/x86_64 (glibc)" >&2
     exit 69
     ;;
 esac

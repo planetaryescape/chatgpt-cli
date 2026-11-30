@@ -6,7 +6,7 @@ Search, export and manage your ChatGPT history from the terminal. `chatgpt` uses
 
 ## Quick start
 
-You need macOS or Linux x86_64 with glibc 2.35 or newer, and a supported browser logged in to [chatgpt.com](https://chatgpt.com) on that machine. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge; all but Firefox need a Secret Service keyring. Install the latest release into `~/.local/bin`:
+You need macOS, or Linux (x86_64 or ARM64) with glibc 2.35 or newer, and a supported browser logged in to [chatgpt.com](https://chatgpt.com) on that machine. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge; all but Firefox need a Secret Service keyring. Install the latest release into `~/.local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/planetaryescape/chatgpt-cli/main/install.sh | sh
@@ -25,7 +25,7 @@ command -v secret-tool xdg-mime
 chatgpt sync
 ```
 
-Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and Linux ARM64 are outside this release's scope.
+Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and musl are outside this release's scope.
 
 Every command talks to a background daemon, which the first command starts. It reads your browser session once and keeps the token in memory, keeps the local index, the search index and its embeddings fresh, and judges new chats with Jev once you configure a Jev key. `list` and `search` answer from the index without touching the network. `chatgpt daemon status` shows what it's doing; `chatgpt daemon install` writes its login-startup configuration (launchd on macOS, systemd on Linux). See [how it works](docs/explanation/rust-daemon.md).
 
