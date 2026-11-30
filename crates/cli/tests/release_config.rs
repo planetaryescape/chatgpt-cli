@@ -66,8 +66,9 @@ fn linux_ci_tests_the_workspace_before_uploading_the_linked_candidate() {
     assert!(macos.contains("runs-on: macos-latest"));
     assert!(!macos.contains("upload-artifact@"));
     for required in [
-        "runs-on: ubuntu-22.04",
-        "test \"$(uname -m)\" = x86_64",
+        "- os: ubuntu-22.04\n            arch: x86_64",
+        "- os: ubuntu-22.04-arm\n            arch: aarch64",
+        "test \"$(uname -m)\" = ${{ matrix.arch }}",
         "test \"$(getconf GNU_LIBC_VERSION)\" = 'glibc 2.35'",
         "run: cargo clippy --all-targets --locked -- -D warnings",
         "run: cargo build --locked --bin chatgpt",
@@ -75,7 +76,7 @@ fn linux_ci_tests_the_workspace_before_uploading_the_linked_candidate() {
         "run: cargo nextest run --locked\n",
         "run: python3 -m unittest discover -s tests -p test_install.py -v",
         "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-        "name: linux-x86_64-candidate",
+        "name: linux-${{ matrix.arch }}-candidate",
         "path: target/debug/chatgpt",
         "retention-days: 1\n",
         "if-no-files-found: error",
@@ -98,12 +99,13 @@ fn linux_ci_tests_the_workspace_before_uploading_the_linked_candidate() {
 }
 
 #[test]
-fn releases_include_all_three_targets_and_publish_only_after_successful_builds() {
+fn releases_include_all_four_targets_and_publish_only_after_successful_builds() {
     let workflow = include_str!("../../../.github/workflows/release-please.yml");
     for entry in [
         "- os: macos-15\n            target: aarch64-apple-darwin\n            platform: macos\n            arch: aarch64",
         "- os: macos-15-intel\n            target: x86_64-apple-darwin\n            platform: macos\n            arch: x86_64",
         "- os: ubuntu-22.04\n            target: x86_64-unknown-linux-gnu\n            platform: linux\n            arch: x86_64",
+        "- os: ubuntu-22.04-arm\n            target: aarch64-unknown-linux-gnu\n            platform: linux\n            arch: aarch64",
         "run: cargo build --locked --release --target \"$TARGET\" --bin chatgpt",
         "test \"$(getconf GNU_LIBC_VERSION)\" = 'glibc 2.35'",
         "readelf --version-info \"target/${TARGET}/release/chatgpt\"",

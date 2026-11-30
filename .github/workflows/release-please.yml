@@ -1,6 +1,6 @@
 # Adapted from ms-todo .github/workflows/release-please.yml @ 72a406042a4d46c2f8cc7c3afe6bda12e11f923b
 # (one workflow, draft release published only after every build uploads).
-# Changes: macOS aarch64/x86_64 and Linux x86_64 (glibc).
+# Changes: macOS and Linux (glibc), aarch64 and x86_64.
 #
 # One workflow on purpose. release-please runs with GITHUB_TOKEN, and GitHub
 # doesn't start other workflows from events GITHUB_TOKEN creates: a separate
@@ -60,6 +60,10 @@ jobs:
             target: x86_64-unknown-linux-gnu
             platform: linux
             arch: x86_64
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux
+            arch: aarch64
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
@@ -79,13 +83,14 @@ jobs:
       - name: Smoke test
         env:
           TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
           PLATFORM: ${{ matrix.platform }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           set -euo pipefail
           test "$("target/${TARGET}/release/chatgpt" --version)" = "chatgpt ${TAG#v}"
           if [ "$PLATFORM" = linux ]; then
-            test "$(uname -m)" = x86_64
+            test "$(uname -m)" = "$ARCH"
             getconf GNU_LIBC_VERSION
             test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.35'
             rustc --version --verbose

@@ -79,9 +79,9 @@ curl -fsSL https://raw.githubusercontent.com/planetaryescape/chatgpt-cli/main/in
 chatgpt --version
 ```
 
-The installer selects Linux x86_64 (glibc), macOS Apple Silicon or macOS Intel from `uname`, downloads the latest release archive and its `.sha256` file, and verifies the checksum before extracting or replacing `~/.local/bin/chatgpt`. It uses `sha256sum` when available, otherwise `shasum -a 256`; installation fails if neither is available. Linux ARM64 and musl archives are not provided.
+The installer selects Linux x86_64 or ARM64 (glibc), macOS Apple Silicon or macOS Intel from `uname`, downloads the latest release archive and its `.sha256` file, and verifies the checksum before extracting or replacing `~/.local/bin/chatgpt`. It uses `sha256sum` when available, otherwise `shasum -a 256`; installation fails if neither is available. musl archives are not provided.
 
-The Linux CI and release workflows select Ubuntu 22.04 and require its runtime to report glibc 2.35. Check the successful build and smoke-test logs for your version in [CI](https://github.com/planetaryescape/chatgpt-cli/actions/workflows/ci.yml) and [Release Please](https://github.com/planetaryescape/chatgpt-cli/actions/workflows/release-please.yml) before relying on compatibility with your distribution. CI retains its tested Linux debug binary as `linux-x86_64-candidate` for one day for pre-release testing; release archives contain the release build.
+The Linux CI and release workflows select Ubuntu 22.04 and require its runtime to report glibc 2.35. Check the successful build and smoke-test logs for your version in [CI](https://github.com/planetaryescape/chatgpt-cli/actions/workflows/ci.yml) and [Release Please](https://github.com/planetaryescape/chatgpt-cli/actions/workflows/release-please.yml) before relying on compatibility with your distribution. CI retains its tested Linux debug binaries as `linux-x86_64-candidate` and `linux-aarch64-candidate` for one day for pre-release testing; release archives contain the release build.
 
 To install an archive you've already downloaded, keep its published checksum beside it and choose an installation prefix:
 
@@ -91,7 +91,7 @@ sh install-chatgpt.sh --archive "./chatgpt-v<version>-linux-x86_64.tar.gz" --pre
 "$HOME/.local/bin/chatgpt" --version
 ```
 
-Replace `<version>` with the release number. macOS archives keep the names `chatgpt-v<version>-macos-aarch64.tar.gz` and `chatgpt-v<version>-macos-x86_64.tar.gz`. `--version <version>` or `CHATGPT_VERSION` selects a download version; `--prefix <dir>` or `CHATGPT_INSTALL_PREFIX` changes the default prefix. The installer warns if another `chatgpt` comes earlier on `PATH`. A release stays a draft until all three platform builds have installed and checked their own archives and uploaded them with checksums.
+Replace `<version>` with the release number; on ARM64, the archive is `chatgpt-v<version>-linux-aarch64.tar.gz`. macOS archives keep the names `chatgpt-v<version>-macos-aarch64.tar.gz` and `chatgpt-v<version>-macos-x86_64.tar.gz`. `--version <version>` or `CHATGPT_VERSION` selects a download version; `--prefix <dir>` or `CHATGPT_INSTALL_PREFIX` changes the default prefix. The installer warns if another `chatgpt` comes earlier on `PATH`. A release stays a draft until all four platform builds have installed and checked their own archives and uploaded them with checksums.
 
 ## After upgrading from 0.2.0
 

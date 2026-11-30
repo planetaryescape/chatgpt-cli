@@ -172,9 +172,10 @@ else:
         self.installed.parent.mkdir(parents=True)
         self.installed.write_bytes(b"existing installation\n")
 
-    def test_download_selects_linux_and_both_existing_macos_archive_names(self):
+    def test_download_selects_each_platforms_archive_name(self):
         for os_name, arch, archive in [
             ("Linux", "x86_64", "chatgpt-v9.8.7-linux-x86_64.tar.gz"),
+            ("Linux", "aarch64", "chatgpt-v9.8.7-linux-aarch64.tar.gz"),
             ("Darwin", "arm64", "chatgpt-v9.8.7-macos-aarch64.tar.gz"),
             ("Darwin", "x86_64", "chatgpt-v9.8.7-macos-x86_64.tar.gz"),
         ]:
@@ -315,7 +316,7 @@ else:
                     )
 
     def test_unsupported_linux_arch_and_os_fail_before_downloading(self):
-        for os_name, arch in [("Linux", "aarch64"), ("FreeBSD", "x86_64")]:
+        for os_name, arch in [("Linux", "armv7l"), ("FreeBSD", "x86_64")]:
             with self.subTest(os=os_name, arch=arch):
                 self.env.update(FAKE_OS=os_name, FAKE_ARCH=arch)
                 result = self.run_installer("--prefix", self.prefix)
@@ -323,7 +324,7 @@ else:
                 self.assertIn(
                     f"no prebuilt chatgpt for {os_name} {arch}", result.stderr
                 )
-                self.assertIn("Linux x86_64 (glibc)", result.stderr)
+                self.assertIn("Linux aarch64/x86_64 (glibc)", result.stderr)
                 self.assertFalse(self.installed.exists())
                 self.assertFalse(self.download_log.exists())
 

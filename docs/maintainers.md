@@ -33,7 +33,7 @@ Don't set `RUSTFLAGS`: it replaces the `reqwest_unstable` cfg in `.cargo/config.
 
 Tests use temporary SQLite fixtures and never call chatgpt.com, TypeSafe or a summariser. `PATH` holds only stand-in `codex` and `claude` (the debug binary's hidden `__fake-model-cli`) and the system's own directories, and the API base URLs point at fakes (`TYPESAFE_BASE_URL`, `CHATGPT_TEST_OPENAI_URL`, `CHATGPT_TEST_ANTHROPIC_URL` and the other `CHATGPT_TEST_*` overrides, honoured by debug builds only). Debug builds run as the `dev` instance (`~/Library/Application Support/chatgpt-cli-dev`), so a local build never touches the installed daemon.
 
-CI runs the workspace checks on macOS and Linux x86_64. The Linux job links and executes the binary on Ubuntu 22.04 (glibc 2.35), runs the PTY tests with Linux `script` arguments, and uploads a one-day candidate artifact for a pre-release live smoke. Linux cookie fixtures run on both hosts through explicit platform inputs; they never read a real desktop keyring. Run the isolated installer checks with `python3 -m unittest discover -s tests -p test_install.py -v`.
+CI runs the workspace checks on macOS, Linux x86_64 and Linux ARM64. Each Linux job links and executes the binary on a native Ubuntu 22.04 runner (glibc 2.35), runs the PTY tests with Linux `script` arguments, and uploads a one-day candidate artifact for a pre-release live smoke. Linux cookie fixtures run on both hosts through explicit platform inputs; they never read a real desktop keyring. Run the isolated installer checks with `python3 -m unittest discover -s tests -p test_install.py -v`.
 
 For anything touching the API, rendering or classification, also run the real command against your own account:
 
@@ -168,7 +168,7 @@ Settle these with the owner before changing them.
 
 ## Out of scope
 
-- Browser-session auth beyond the supported browsers. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge, with Secret Service; Safari, Dia and Arc are not made for Linux (arc.net/faq and diabrowser.com, checked 2026-11-30). Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and terminal-only login are out of scope. Linux distribution is x86_64 glibc only; Linux ARM64 and musl are not implemented.
+- Browser-session auth beyond the supported browsers. macOS supports Safari, Chrome, Firefox, Dia, Arc, Brave and Edge. Linux supports natively packaged Chromium, Chrome, Firefox, Brave and Edge, with Secret Service; Safari, Dia and Arc are not made for Linux (arc.net/faq and diabrowser.com, checked 2026-11-30). Other Linux browsers, KWallet, sandboxed browser packages (Flatpak, Snap) and terminal-only login are out of scope. Linux distribution is glibc only, for x86_64 and ARM64; musl is not implemented. ARM64 is tested on a CI runner, not on a desktop.
 - Sending messages or starting chats. Verified 2026-09-28: a send without sentinel tokens gets `403 Unusual activity has been detected from your device`, and the tokens need Turnstile and fingerprinting programs that only a real browser runs. See [The chatgpt.com web API](explanation/chatgpt-api.md#sending-messages).
 - Shared links (`/share/…`).
 - A web UI.
