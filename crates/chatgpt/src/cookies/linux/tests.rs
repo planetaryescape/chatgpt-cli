@@ -169,7 +169,7 @@ fn selects_profiles_in_existing_order_and_honours_explicit_selection() {
     )
     .unwrap();
     assert_eq!(
-        crate::cookies::chromium_profiles(&root),
+        crate::cookies::chromium_profiles(&root).unwrap(),
         ["Profile 2", "Default", "Profile 10"]
     );
     let get = |selection: BrowserSelection| {

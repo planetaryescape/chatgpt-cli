@@ -407,7 +407,7 @@ fn orders_chromium_profiles_by_last_used_then_default_then_name() {
         std::fs::create_dir_all(root.path().join(dir)).unwrap();
     }
     assert_eq!(
-        chromium_profiles(root.path()),
+        chromium_profiles(root.path()).unwrap(),
         ["Default", "Profile 1", "Profile 2"]
     );
     std::fs::write(
@@ -416,7 +416,7 @@ fn orders_chromium_profiles_by_last_used_then_default_then_name() {
     )
     .unwrap();
     assert_eq!(
-        chromium_profiles(root.path()),
+        chromium_profiles(root.path()).unwrap(),
         ["Profile 2", "Default", "Profile 1"]
     );
 }
@@ -428,19 +428,28 @@ fn orders_firefox_profiles_by_the_install_default() {
     for dir in ["a.default", "b.default-release"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
     }
-    assert_eq!(firefox_profiles(&root), ["a.default", "b.default-release"]);
+    assert_eq!(
+        firefox_profiles(&root).unwrap(),
+        ["a.default", "b.default-release"]
+    );
     std::fs::write(
         home.path().join("profiles.ini"),
         "[Install4F96D1932A9F858E]\nDefault=Profiles/b.default-release\n\n[Profile0]\nPath=Profiles/a.default\nDefault=1\n",
     )
     .unwrap();
-    assert_eq!(firefox_profiles(&root), ["b.default-release", "a.default"]);
+    assert_eq!(
+        firefox_profiles(&root).unwrap(),
+        ["b.default-release", "a.default"]
+    );
     std::fs::write(
         home.path().join("profiles.ini"),
         "[Profile1]\nPath=Profiles/b.default-release\nDefault=1\n",
     )
     .unwrap();
-    assert_eq!(firefox_profiles(&root), ["b.default-release", "a.default"]);
+    assert_eq!(
+        firefox_profiles(&root).unwrap(),
+        ["b.default-release", "a.default"]
+    );
 }
 
 #[test]
@@ -581,4 +590,130 @@ fn recognises_only_whole_or_numbered_session_cookies() {
     assert!(!is_session_cookie_name(&format!("{TOKEN}.legacy")));
     assert!(!is_session_cookie_name(&format!("{TOKEN}-old")));
     assert!(!is_session_cookie_name("__Secure-next-auth.callback-url"));
+}
+
+#[cfg(unix)]
+struct RestoreMode {
+    path: PathBuf,
+    mode: u32,
+}
+
+#[cfg(unix)]
+impl Drop for RestoreMode {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(self.mode));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reports_permission_denied_instead_of_no_session_for_unreadable_browser_dir() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let home = tempfile::tempdir().unwrap();
+    let root = chrome_fixture(home.path(), "Default", "chrome-session", false);
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let _restore = RestoreMode {
+        path: root.clone(),
+        mode: 0o700,
+    };
+    if std::fs::read_dir(&root).is_ok() {
+        // Running as root ignores mode 0000; skip.
+        return;
+    }
+
+    let macos_err = session_for(chrome(None), home.path(), None).unwrap_err();
+    assert!(
+        matches!(
+            &macos_err,
+            CookieError::BrowserAccessDenied {
+                browser: Browser::Chrome,
+                path,
+                macos: true,
+            } if path == &root
+        ),
+        "{macos_err}"
+    );
+    let macos_msg = macos_err.to_string();
+    assert!(
+        macos_msg.contains("macOS blocked access to chrome data"),
+        "{macos_msg}"
+    );
+    assert!(macos_msg.contains("chatgpt daemon stop"), "{macos_msg}");
+
+    // Explicit --profile also reports access denied rather than "Available profiles: none".
+    let profile_err = session_for(chrome(Some("Default")), home.path(), None).unwrap_err();
+    assert!(
+        matches!(profile_err, CookieError::BrowserAccessDenied { .. }),
+        "{profile_err}"
+    );
+
+    // Linux reports a platform-appropriate permission error too.
+    let linux_config = home.path().join("linux-config");
+    let linux_root = linux_config.join("google-chrome");
+    std::fs::create_dir_all(&linux_root).unwrap();
+    std::fs::set_permissions(&linux_root, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let _restore_linux = RestoreMode {
+        path: linux_root.clone(),
+        mode: 0o700,
+    };
+    let linux_err = read_browser_session_with(
+        &chrome(None),
+        home.path(),
+        None,
+        Platform::Linux,
+        Some(&linux_config),
+        &no_keychain,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(
+            &linux_err,
+            CookieError::BrowserAccessDenied {
+                browser: Browser::Chrome,
+                path,
+                macos: false,
+            } if path == &linux_root
+        ),
+        "{linux_err}"
+    );
+    assert!(
+        linux_err
+            .to_string()
+            .contains("Permission denied reading chrome data"),
+        "{linux_err}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn reports_permission_denied_for_unreadable_cookie_db() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let home = tempfile::tempdir().unwrap();
+    let root = chrome_fixture(home.path(), "Default", "chrome-session", false);
+    let db_path = root.join("Default").join("Cookies");
+    std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let _restore = RestoreMode {
+        path: db_path.clone(),
+        mode: 0o600,
+    };
+    if std::fs::File::open(&db_path).is_ok() {
+        // Running as root ignores mode 0000; skip.
+        return;
+    }
+
+    let err = session_for(chrome(None), home.path(), None).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            CookieError::BrowserAccessDenied {
+                browser: Browser::Chrome,
+                path,
+                macos: true,
+            } if path == &db_path
+        ),
+        "{err}"
+    );
 }
