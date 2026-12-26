@@ -142,6 +142,20 @@ fn no_default_browser_message() -> String {
     }
 }
 
+fn access_denied_message(browser: Browser, path: &Path, macos: bool) -> String {
+    if macos {
+        format!(
+            "macOS blocked access to {browser} data at {}. Grant your terminal (or the app that started the chatgpt daemon) access to {browser} data or Full Disk Access in System Settings, run `chatgpt daemon stop`, and retry.",
+            path.display()
+        )
+    } else {
+        format!(
+            "Permission denied reading {browser} data at {}. Check permissions and retry, or use --browser to select another browser.",
+            path.display()
+        )
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CookieError {
     #[error("Browser session reading supports macOS and Linux.")]
@@ -184,6 +198,15 @@ pub enum CookieError {
         "macOS blocked access to Safari cookies. Grant Full Disk Access to your terminal, then retry."
     )]
     SafariAccessDenied,
+    #[error(
+        "{message}",
+        message = access_denied_message(*browser, path, *macos)
+    )]
+    BrowserAccessDenied {
+        browser: Browser,
+        path: PathBuf,
+        macos: bool,
+    },
     #[error("{0}")]
     InvalidSafariFile(&'static str),
     #[error("Could not read cookies from {path}: {source}")]
@@ -311,26 +334,100 @@ fn open_cookie_db(path: &Path) -> Result<Connection, CookieError> {
         path: path.to_owned(),
         source,
     };
-    let db = Connection::open_with_flags(
+    let db = match Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(sqlite_error)?;
+    ) {
+        Ok(db) => db,
+        Err(source) => {
+            if let Err(io) = std::fs::File::open(path)
+                && io.kind() == std::io::ErrorKind::PermissionDenied
+            {
+                return Err(CookieError::Io {
+                    path: path.to_owned(),
+                    source: io,
+                });
+            }
+            return Err(sqlite_error(source));
+        }
+    };
     db.busy_timeout(Duration::from_secs(5))
         .map_err(sqlite_error)?;
     Ok(db)
 }
 
-/// Names of the directories directly under `root`; empty if it is unreadable.
-fn subdirectories(root: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return Vec::new();
+/// Returns the first existing candidate path, propagating permission and I/O errors.
+fn find_cookie_file(candidates: &[PathBuf]) -> Result<Option<PathBuf>, CookieError> {
+    for path in candidates {
+        match path.try_exists() {
+            Ok(true) => return Ok(Some(path.clone())),
+            Ok(false) => continue,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                continue;
+            }
+            Err(source) => {
+                return Err(CookieError::Io {
+                    path: path.clone(),
+                    source,
+                });
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Names of the directories directly under `root`; empty if `root` does not exist.
+fn subdirectories(root: &Path) -> Result<Vec<String>, std::io::Error> {
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
     };
-    entries
+    Ok(entries
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .collect()
+        .collect())
+}
+
+fn map_browser_io_error(
+    browser: Browser,
+    path: &Path,
+    platform: Platform,
+    source: std::io::Error,
+) -> CookieError {
+    if source.kind() == std::io::ErrorKind::PermissionDenied {
+        CookieError::BrowserAccessDenied {
+            browser,
+            path: path.to_owned(),
+            macos: platform == Platform::MacOs,
+        }
+    } else {
+        CookieError::Io {
+            path: path.to_owned(),
+            source,
+        }
+    }
+}
+
+fn classify_access_denied(error: CookieError, browser: Browser, platform: Platform) -> CookieError {
+    match error {
+        CookieError::Io { path, source }
+            if source.kind() == std::io::ErrorKind::PermissionDenied =>
+        {
+            CookieError::BrowserAccessDenied {
+                browser,
+                path,
+                macos: platform == Platform::MacOs,
+            }
+        }
+        other => other,
+    }
 }
 
 /// Time since 1970; a clock before 1970 counts as 1970.
@@ -439,7 +536,8 @@ fn read_from_browser(
         Some(_) => chromium_profiles(&root),
         None if linux => linux_firefox_profiles(&root),
         None => firefox_profiles(&root),
-    };
+    }
+    .map_err(|source| map_browser_io_error(browser, &root, platform, source))?;
     let candidates = match profile {
         Some(profile) if !profiles.iter().any(|p| p == profile) => {
             return Err(CookieError::ProfileNotFound {
@@ -467,9 +565,10 @@ fn read_from_browser(
                 },
                 CHATGPT_HOST,
                 read_password,
-            )?,
-            None => read_firefox_cookies(&root.join(&candidate), CHATGPT_HOST)?,
-        };
+            ),
+            None => read_firefox_cookies(&root.join(&candidate), CHATGPT_HOST),
+        }
+        .map_err(|error| classify_access_denied(error, browser, platform))?;
         if has_session_cookie(&cookies) {
             return Ok(Some(BrowserSession {
                 browser,

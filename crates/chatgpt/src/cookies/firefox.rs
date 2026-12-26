@@ -7,30 +7,32 @@ use std::path::Path;
 
 use rusqlite::params;
 
-use super::{BrowserCookie, CookieError, open_cookie_db, subdirectories, unix_now};
+use super::{
+    BrowserCookie, CookieError, find_cookie_file, open_cookie_db, subdirectories, unix_now,
+};
 
 /// Profile directories, with the `profiles.ini` default first, then alphabetical.
-pub(crate) fn firefox_profiles(root: &Path) -> Vec<String> {
-    let mut profiles = subdirectories(root);
+pub(crate) fn firefox_profiles(root: &Path) -> Result<Vec<String>, std::io::Error> {
+    let mut profiles = subdirectories(root)?;
     // A missing profiles.ini does not prevent scanning profile directories.
     let preferred = root
         .parent()
         .and_then(|parent| std::fs::read_to_string(parent.join("profiles.ini")).ok())
         .and_then(|ini| preferred_profile(&ini, "Profiles/"));
     sort_profiles(&mut profiles, preferred.as_ref());
-    profiles
+    Ok(profiles)
 }
 
 /// [`firefox_profiles`] on Linux, where `profiles.ini` and other directories
 /// (`Crash Reports`) are beside the profiles.
-pub(crate) fn linux_firefox_profiles(root: &Path) -> Vec<String> {
-    let mut profiles = subdirectories(root);
+pub(crate) fn linux_firefox_profiles(root: &Path) -> Result<Vec<String>, std::io::Error> {
+    let mut profiles = subdirectories(root)?;
     profiles.retain(|name| root.join(name).join("cookies.sqlite").exists());
     let preferred = std::fs::read_to_string(root.join("profiles.ini"))
         .ok()
         .and_then(|ini| preferred_profile(&ini, ""));
     sort_profiles(&mut profiles, preferred.as_ref());
-    profiles
+    Ok(profiles)
 }
 
 fn sort_profiles(profiles: &mut [String], preferred: Option<&String>) {
@@ -62,10 +64,9 @@ pub(crate) fn read_firefox_cookies(
     profile_dir: &Path,
     host: &str,
 ) -> Result<Vec<BrowserCookie>, CookieError> {
-    let source = profile_dir.join("cookies.sqlite");
-    if !source.exists() {
+    let Some(source) = find_cookie_file(&[profile_dir.join("cookies.sqlite")])? else {
         return Ok(Vec::new());
-    }
+    };
     let sqlite_error = |error| CookieError::Sqlite {
         path: source.clone(),
         source: error,

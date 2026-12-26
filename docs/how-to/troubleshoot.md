@@ -30,6 +30,18 @@ Install `secret-tool` if it is missing, unlock the browser user's Secret Service
 
 KWallet and sandboxed browser packages need a different integration and are not supported.
 
+## `macOS blocked access to <browser> data`
+
+macOS protects browser application data (such as Chrome's profile directory) behind App Data and Full Disk Access permissions. Because CLI commands delegate to the background daemon, macOS checks the permissions of whichever app started the daemon (for example, your terminal, an editor, or an agent runner).
+
+1. Grant your terminal (or the app that starts the daemon) permission to access the browser's app data or Full Disk Access in **System Settings → Privacy & Security**.
+2. Stop the running daemon so a fresh one starts with the updated permissions:
+
+```sh
+chatgpt daemon stop
+chatgpt sync
+```
+
 ## Safari cookies are blocked by macOS
 
 Grant Full Disk Access to the terminal app running `chatgpt`, then retry `chatgpt --browser safari sync`. Safari stores cookies in its protected application container.

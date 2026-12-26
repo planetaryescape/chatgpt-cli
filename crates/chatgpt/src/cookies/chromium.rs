@@ -11,7 +11,8 @@ use rusqlite::params;
 use serde::Deserialize;
 
 use super::{
-    BrowserCookie, CookieError, is_session_cookie_name, open_cookie_db, subdirectories, unix_now,
+    BrowserCookie, CookieError, find_cookie_file, is_session_cookie_name, open_cookie_db,
+    subdirectories, unix_now,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -95,8 +96,8 @@ struct LocalStateProfile {
 }
 
 /// Profiles in scan order: Local State's `last_used`, then `Default`, then alphabetical.
-pub(crate) fn chromium_profiles(root: &Path) -> Vec<String> {
-    let mut profiles: Vec<String> = subdirectories(root)
+pub(crate) fn chromium_profiles(root: &Path) -> Result<Vec<String>, std::io::Error> {
+    let mut profiles: Vec<String> = subdirectories(root)?
         .into_iter()
         .filter(|name| name == "Default" || is_numbered_profile(name))
         .collect();
@@ -108,7 +109,7 @@ pub(crate) fn chromium_profiles(root: &Path) -> Vec<String> {
         let rank = |name: &String| (Some(name) != last_used.as_ref(), name != "Default");
         rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
     });
-    profiles
+    Ok(profiles)
 }
 
 fn is_numbered_profile(name: &str) -> bool {
@@ -134,12 +135,11 @@ pub(crate) fn read_chromium_cookies(
     read_password: &dyn Fn(&str) -> Result<String, CookieError>,
 ) -> Result<Vec<BrowserCookie>, CookieError> {
     let profile_dir = user_data.join(profile);
-    let Some(source) = [
+    let Some(source) = find_cookie_file(&[
         profile_dir.join("Network").join("Cookies"),
         profile_dir.join("Cookies"),
-    ]
-    .into_iter()
-    .find(|path| path.exists()) else {
+    ])?
+    else {
         return Ok(Vec::new());
     };
     let sqlite_error = |error| CookieError::Sqlite {
